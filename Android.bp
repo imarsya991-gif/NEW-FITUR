@@ -1,0 +1,605 @@
+//
+// Copyright (C) 2023-2025 The LineageOS Project
+//
+// SPDX-License-Identifier: Apache-2.0
+//
+
+soong_namespace {
+}
+
+// Checks the same SP-HAL load and entry points used by the camera JNI on-device.
+cc_binary {
+    name: "leica_parallel_probe",
+    srcs: ["tools/leica_parallel_probe.cpp"],
+    compile_multilib: "64",
+    cflags: [
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+    ],
+    shared_libs: [
+        "libdl",
+        "libvndksupport",
+    ],
+}
+
+// SNPE is loaded in the vendor namespace. Its NDK C++ runtime must be ARM64
+// and installed there too; the stock lavender runtime is only ARM32.
+cc_prebuilt_library_shared {
+    name: "libc++_shared_miuicamera",
+    stem: "libc++_shared",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libc++_shared.so"],
+    strip: {
+        none: true,
+    },
+    shared_libs: [
+        "libc",
+        "libdl",
+    ],
+}
+
+cc_prebuilt_library_shared {
+    name: "libSNPE_miuicamera",
+    stem: "libSNPE",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libSNPE.so"],
+    strip: {
+        none: true,
+    },
+    shared_libs: [
+        "libc++_shared_miuicamera",
+        "libdl",
+        "liblog",
+        "libc",
+        "libm",
+    ],
+}
+
+cc_prebuilt_library_shared {
+    name: "libcamera_algoup_jni.xiaomi",
+    owner: "xiaomi",
+    strip: {
+        none: true,
+    },
+    target: {
+        android_arm64: {
+            srcs: [
+                "proprietary/system/lib64/libcamera_algoup_jni.xiaomi.so",
+            ],
+            shared_libs: [
+                "libgui_shim_miuicamera",
+                "libvndksupport",
+                "libcamera_client",
+                "libcamera_metadata",
+                "libgui",
+                "libbinder",
+                "libutils",
+                "libcutils",
+                "liblog",
+                "libc++",
+                "libc",
+                "libm",
+                "libdl",
+            ],
+        },
+    },
+    compile_multilib: "64",
+    prefer: true,
+}
+
+cc_prebuilt_library_shared {
+    name: "libcamera_jpegutil_jni.xiaomi",
+    owner: "xiaomi",
+    strip: {
+        none: true,
+    },
+    target: {
+        android_arm64: {
+            srcs: [
+                "proprietary/system/lib64/libcamera_jpegutil_jni.xiaomi.so",
+            ],
+            shared_libs: [
+                "libion",
+                "libmedia",
+                "libcamera_client",
+                "libandroid_runtime",
+                "libnativehelper",
+                "libutils",
+                "libcutils",
+                "liblog",
+                "libgui",
+                "libui",
+                "libbinder",
+                "libhidlbase",
+                "libc++",
+                "libc",
+                "libm",
+                "libdl",
+            ],
+        },
+    },
+    compile_multilib: "64",
+    prefer: true,
+}
+
+cc_prebuilt_library_shared {
+    name: "libcamera_mianode_jni.xiaomi",
+    owner: "xiaomi",
+    strip: {
+        none: true,
+    },
+    target: {
+        android_arm64: {
+            srcs: [
+                "proprietary/system/lib64/libcamera_mianode_jni.xiaomi.so",
+            ],
+            shared_libs: [
+                "libgui_shim_miuicamera",
+                "libvndksupport",
+                "libcamera_client",
+                "libcamera_metadata",
+                "libgui",
+                "libbinder",
+                "libutils",
+                "libcutils",
+                "liblog",
+                "libxml2",
+                "libc++",
+                "libc",
+                "libm",
+                "libdl",
+            ],
+        },
+    },
+    compile_multilib: "64",
+    prefer: true,
+}
+
+// This APK hardcodes VIRTUAL_CAMERA and ignores the preferred-reprocessor
+// resource. Lavender has no virtual camera; encode processed YUV in software.
+// Normalize Y/U/V row and pixel strides before JPEG encoding and watermark crops.
+// Apply the software choice at capture selection too, and pack Leica I420 using
+// Android's standard Y/U/V planes instead of Xiaomi's vendor ordering capability.
+python_binary_host {
+    name: "lavender_leica_patch_reprocessor",
+    main: "tools/patch_miuicamera_reprocessor.py",
+    srcs: ["tools/patch_miuicamera_reprocessor.py"],
+}
+
+genrule {
+    name: "lavender_leica_camera_apk",
+    tools: ["lavender_leica_patch_reprocessor"],
+    srcs: ["proprietary/system/priv-app/MiuiCamera/MiuiCamera.apk"],
+    out: ["MiuiCamera.apk"],
+    cmd: "$(location lavender_leica_patch_reprocessor) $(in) $(out)",
+}
+
+android_app_import {
+    name: "MiuiCamera",
+    owner: "xiaomi",
+    apk: ":lavender_leica_camera_apk",
+    overrides: [
+        "Aperture",
+        "Camera2",
+        "Flash",
+        "GoogleCameraGo",
+        "GCamGOPrebuilt",
+        "GrapheneCamera",
+        "Snap",
+    ],
+    certificate: "platform",
+    dex_preopt: {
+        enabled: false,
+    },
+    privileged: true,
+}
+
+android_app_import {
+    name: "MiuiExtraPhoto",
+    owner: "xiaomi",
+    apk: "proprietary/system/priv-app/MiuiExtraPhoto/MiuiExtraPhoto.apk",
+    certificate: "platform",
+    dex_preopt: {
+        enabled: false,
+    },
+    privileged: true,
+}
+
+
+cc_prebuilt_library_shared {
+    name: "libalAILDC_miuicamera",
+    stem: "libalAILDC",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libalAILDC.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libalCFR_miuicamera",
+    stem: "libalCFR",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libalCFR.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libalhLDC_miuicamera",
+    stem: "libalhLDC",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libalhLDC.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_beautyshot_miuicamera",
+    stem: "libarcsoft_beautyshot",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_beautyshot.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_bodyslim_miuicamera",
+    stem: "libarcsoft_bodyslim",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_bodyslim.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_distortion_correction_miuicamera",
+    stem: "libarcsoft_distortion_correction",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_distortion_correction.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_dualcam_refocus_front_miuicamera",
+    stem: "libarcsoft_dualcam_refocus_front",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_dualcam_refocus_front.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_dualcam_refocus_rear_t_miuicamera",
+    stem: "libarcsoft_dualcam_refocus_rear_t",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_dualcam_refocus_rear_t.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_dualcam_refocus_rear_w_miuicamera",
+    stem: "libarcsoft_dualcam_refocus_rear_w",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_dualcam_refocus_rear_w.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_dualcam_refocus_miuicamera",
+    stem: "libarcsoft_dualcam_refocus",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_dualcam_refocus.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_high_dynamic_range_miuicamera",
+    stem: "libarcsoft_high_dynamic_range",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_high_dynamic_range.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_low_light_hdr_miuicamera",
+    stem: "libarcsoft_low_light_hdr",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_low_light_hdr.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_portrait_lighting_c_miuicamera",
+    stem: "libarcsoft_portrait_lighting_c",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_portrait_lighting_c.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_portrait_lighting_miuicamera",
+    stem: "libarcsoft_portrait_lighting",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libarcsoft_portrait_lighting.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libHalSuperSensorServer_miuicamera",
+    stem: "libHalSuperSensorServer",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libHalSuperSensorServer.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libmialgoengine_miuicamera",
+    stem: "libmialgoengine",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libmialgoengine.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libmibokeh_855_miuicamera",
+    stem: "libmibokeh_855",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libmibokeh_855.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libmpbase_miuicamera",
+    stem: "libmpbase",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libmpbase.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libSuperSensorCPU_miuicamera",
+    stem: "libSuperSensorCPU",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libSuperSensorCPU.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libSuperSensor_miuicamera",
+    stem: "libSuperSensor",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libSuperSensor.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libVDClearShot_miuicamera",
+    stem: "libVDClearShot",
+    owner: "xiaomi",
+    vendor: true,
+    compile_multilib: "64",
+    srcs: ["proprietary/vendor/lib64/libVDClearShot.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libarcsoft_single_chart_calibration_miuicamera",
+    stem: "libarcsoft_single_chart_calibration",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libarcsoft_single_chart_calibration.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libdoc_photo_miuicamera",
+    stem: "libdoc_photo",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libdoc_photo.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libdoc_photo_cpp_shared_miuicamera",
+    stem: "libdoc_photo_c++_shared",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libdoc_photo_c++_shared.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libgallery_arcsoft_dualcam_refocus_miuicamera_system",
+    stem: "libgallery_arcsoft_dualcam_refocus",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libgallery_arcsoft_dualcam_refocus.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libgallery_arcsoft_portrait_lighting_miuicamera_system",
+    stem: "libgallery_arcsoft_portrait_lighting",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libgallery_arcsoft_portrait_lighting.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libgallery_arcsoft_portrait_lighting_c_miuicamera_system",
+    stem: "libgallery_arcsoft_portrait_lighting_c",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libgallery_arcsoft_portrait_lighting_c.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libgallery_mpbase_miuicamera_system",
+    stem: "libgallery_mpbase",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libgallery_mpbase.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "libmibokeh_gallery_miuicamera",
+    stem: "libmibokeh_gallery",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/libmibokeh_gallery.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "librefocus_miuicamera",
+    stem: "librefocus",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/librefocus.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}
+
+cc_prebuilt_library_shared {
+    name: "librefocus_mibokeh_miuicamera",
+    stem: "librefocus_mibokeh",
+    owner: "xiaomi",
+    compile_multilib: "64",
+    srcs: ["proprietary/system/lib64/librefocus_mibokeh.so"],
+    strip: {
+        none: true,
+    },
+    check_elf_files: false,
+}

@@ -1,0 +1,6 @@
+# Google Lens
+ro.com.google.lens.oem_camera_package=com.android.camera
+
+# MiuiCamera
+ro.camera.sound.forced=0
+ro.miui.notch=1
